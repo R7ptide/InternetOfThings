@@ -9,11 +9,11 @@ const int DIVERTER_PIN = 9;
 const int BELT_PIN = 6;
 
 // diverter angles
-const int ANGLE_NEUTRAL = 90;
-const int ANGLE_RED = 45;
-const int ANGLE_GREEN = 90;
-const int ANGLE_BLUE = 135;
-const int ANGLE_UNKNOWN = 15;
+const int ANGLE_NEUTRAL = 0;    // rest: arm along the belt, items fall off the end into the reject bin
+const int ANGLE_RED = 85;
+const int ANGLE_GREEN = 60;
+const int ANGLE_BLUE = 130;
+const int ANGLE_UNKNOWN = 0;    // not pushed: same as the rest position
 const unsigned long DIVERT_HOLD_MS = 700;
 
 const int BELT_STOP_ANGLE = 90;  // continuous servo: 90 = stop
