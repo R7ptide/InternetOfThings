@@ -10,12 +10,14 @@ MIN_CONFIDENCE = 0.6      # below this the item goes to the reject bin
 BINS = ("red", "green", "blue")
 MIN_SAMPLES = 3           # classifications to collect before deciding
 COLOR_TIMEOUT_S = 2.0     # decide with whatever we have after this long (none -> unknown)
-BELT_SPEED_PCT = -10
+BELT_SPEED_PCT = 10
 TRAVEL_DELAY_MS = 1500    # color sensor -> diverter arm
-DIVERT_MARGIN_S = 3.0     # extra wait for the line/bin confirmation before giving up
+ARM_HOLD_MARGIN_MS = 1000  # the arm stays in position this long after the item should have passed
+ARM_TIMEOUT_S = 3.0       # wait this long for the arm to confirm it is in position
 TICK_S = 0.05             # how often timeouts are checked
 
-IDLE, COLLECTING, DIVERTING = "idle", "collecting", "diverting"
+# DIVERTING: arm is moving, belt still stopped. RELEASING: belt runs, the item travels to the bin.
+IDLE, COLLECTING, DIVERTING, RELEASING = "idle", "collecting", "diverting", "releasing"
 
 
 class Sequencer:
@@ -56,9 +58,10 @@ class Sequencer:
     def _finish_reading(self):
         bin_name, confidence = self.decide()
         self.log(f"item {self.item_id}: {len(self.samples)} samples -> {bin_name} ({confidence:.2f})")
-        self.start_belt()
-        self._cmd({"action": "divert", "item_id": self.item_id, "bin": bin_name, "delay_ms": TRAVEL_DELAY_MS})
-        self._set(DIVERTING, TRAVEL_DELAY_MS / 1000 + DIVERT_MARGIN_S)
+        # arm first, belt later: there is little room between the sensor and the arm
+        self._cmd({"action": "divert", "item_id": self.item_id, "bin": bin_name, "delay_ms": 0,
+                   "hold_ms": TRAVEL_DELAY_MS + ARM_HOLD_MARGIN_MS})
+        self._set(DIVERTING, ARM_TIMEOUT_S)
 
     # --- inputs ----------------------------------------------------------------------------
     def on_message(self, topic, payload):
@@ -108,8 +111,9 @@ class Sequencer:
 
     def _on_bin(self, data):
         if self.state == DIVERTING and data.get("item_id") == self.item_id:
-            self.log(f"item {self.item_id} sorted into {data.get('bin')} (count {data.get('count')})")
-            self._set(IDLE)
+            self.log(f"item {self.item_id}: arm in position for {data.get('bin')} (count {data.get('count')}), starting belt")
+            self.start_belt()
+            self._set(RELEASING, TRAVEL_DELAY_MS / 1000)
 
     def tick(self):
         """Call regularly: handles timeouts."""
@@ -120,7 +124,11 @@ class Sequencer:
                 self.log(f"item {self.item_id}: color timeout")
                 self._finish_reading()
             elif self.state == DIVERTING:
-                self.log(f"item {self.item_id}: no bin confirmation, giving up")
+                self.log(f"item {self.item_id}: arm did not confirm, giving up")
+                self.start_belt()
+                self._set(IDLE)
+            elif self.state == RELEASING:
+                self.log(f"item {self.item_id}: done")
                 self._set(IDLE)
 
 

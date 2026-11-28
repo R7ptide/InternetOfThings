@@ -19,7 +19,8 @@ Root: `factory/sorter1/`. Payloads are JSON. Timestamps `ts` are Unix ms from th
 ## Commands (gateway/cloud -> device), QoS 1
 | Topic | Payload |
 |---|---|
-| `factory/sorter1/line/cmd` | `{"action":"divert","item_id":7,"bin":"red","delay_ms":800}` |
+| `factory/sorter1/line/cmd` | `{"action":"divert","item_id":7,"bin":"red","delay_ms":0,"hold_ms":2500}` (`hold_ms`: how long the arm stays before returning to neutral; `line/bin` is published when the arm is in position) |
+| | `{"action":"angle","deg":60}` (tuning aid: move the arm to an exact angle and hold it) |
 | | `{"action":"belt","state":"stop"}` or `{"action":"belt","state":"run","speed_pct":60}` |
 | | `{"action":"estop"}` |
 

@@ -48,6 +48,7 @@ struct Divert {
   unsigned long at;
   int itemId;
   int bin;  // 0 red, 1 green, 2 blue, 3 unknown
+  unsigned long holdMs;  // how long the arm stays in position before going back to neutral
 };
 Divert pending[8];
 unsigned long returnAt = 0;  // when the arm goes back to neutral (0 = not moving)
@@ -101,10 +102,10 @@ void setBelt(int pct) {
   publishStatus();
 }
 
-void scheduleDivert(int itemId, int bin, unsigned long delayMs) {
+void scheduleDivert(int itemId, int bin, unsigned long delayMs, unsigned long holdMs) {
   for (auto& d : pending) {
     if (!d.used) {
-      d = {true, millis() + delayMs, itemId, bin};
+      d = {true, millis() + delayMs, itemId, bin, holdMs};
       return;
     }
   }
@@ -116,6 +117,7 @@ void runDiverts() {
   if (returnAt && now >= returnAt) {
     diverter.write(ANGLE_NEUTRAL);
     returnAt = 0;
+    publishStatus();
   }
   if (returnAt) return;  // arm busy
 
@@ -123,8 +125,9 @@ void runDiverts() {
     if (d.used && now >= d.at) {
       d.used = false;
       diverter.write(BIN_ANGLES[d.bin]);
-      returnAt = now + DIVERT_HOLD_MS;
+      returnAt = now + d.holdMs;
       binCounts[d.bin]++;
+      publishStatus();
 
       JsonDocument doc;
       doc["item_id"] = d.itemId;
@@ -145,7 +148,13 @@ void onCommand(int size) {
   const char* action = doc["action"] | "";
 
   if (strcmp(action, "divert") == 0) {
-    scheduleDivert(doc["item_id"] | 0, binIndex(doc["bin"] | "unknown"), doc["delay_ms"] | 0);
+    scheduleDivert(doc["item_id"] | 0, binIndex(doc["bin"] | "unknown"), doc["delay_ms"] | 0,
+                   doc["hold_ms"] | DIVERT_HOLD_MS);
+  } else if (strcmp(action, "angle") == 0) {
+    // tuning aid: move the arm to an exact angle and keep it there (no automatic return)
+    returnAt = 0;
+    diverter.write(constrain((int)(doc["deg"] | ANGLE_NEUTRAL), 0, 180));
+    publishStatus();
   } else if (strcmp(action, "belt") == 0) {
     const char* state = doc["state"] | "";
     if (strcmp(state, "stop") == 0) setBelt(0);

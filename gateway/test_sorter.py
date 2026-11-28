@@ -43,10 +43,13 @@ def test_happy_path():
     for _ in range(sorter.MIN_SAMPLES):
         f.color("red", 0.95)
     assert f.seq.state == sorter.DIVERTING
-    run, divert = f.actions()
-    assert run["action"] == "belt" and run["state"] == "run"
-    assert divert == {"action": "divert", "item_id": 7, "bin": "red", "delay_ms": sorter.TRAVEL_DELAY_MS}
-    f.msg("line/bin", item_id=7, bin="red", count=1)
+    assert f.actions() == [{"action": "divert", "item_id": 7, "bin": "red", "delay_ms": 0,
+                            "hold_ms": sorter.TRAVEL_DELAY_MS + sorter.ARM_HOLD_MARGIN_MS}]  # arm first, no belt yet
+    f.clear()
+    f.msg("line/bin", item_id=7, bin="red", count=1)  # the arm confirms it is in position
+    assert f.seq.state == sorter.RELEASING
+    assert f.actions() == [{"action": "belt", "state": "run", "speed_pct": sorter.BELT_SPEED_PCT}]
+    f.advance(sorter.TRAVEL_DELAY_MS / 1000 + 0.1)
     assert f.seq.state == sorter.IDLE
 
 
@@ -86,8 +89,8 @@ def test_timeout_without_samples_goes_to_unknown():
     f.advance(sorter.COLOR_TIMEOUT_S - 0.1)
     assert f.actions() == []  # not yet
     f.advance(0.2)
-    assert f.actions()[-1] == {"action": "divert", "item_id": 1, "bin": "unknown",
-                               "delay_ms": sorter.TRAVEL_DELAY_MS}
+    last = f.actions()[-1]
+    assert last["action"] == "divert" and last["item_id"] == 1 and last["bin"] == "unknown" and last["delay_ms"] == 0
     assert f.seq.state == sorter.DIVERTING
 
 
@@ -101,13 +104,15 @@ def test_timeout_with_some_samples_still_decides():
     assert f.actions()[-1]["bin"] == "blue"
 
 
-def test_no_confirmation_returns_to_idle():
+def test_no_confirmation_returns_to_idle_and_restarts_belt():
     f = Fake()
     f.item()
     for _ in range(sorter.MIN_SAMPLES):
         f.color("red")
-    f.advance(sorter.TRAVEL_DELAY_MS / 1000 + sorter.DIVERT_MARGIN_S + 0.1)
+    f.clear()
+    f.advance(sorter.ARM_TIMEOUT_S + 0.1)
     assert f.seq.state == sorter.IDLE
+    assert f.actions() == [{"action": "belt", "state": "run", "speed_pct": sorter.BELT_SPEED_PCT}]
 
 
 def test_stale_color_and_busy_item_are_ignored():
