@@ -178,6 +178,16 @@ void connectWifi() {
 
 void tryConnectMqtt() {
   mqtt.setId(DEVICE);
+  mqtt.setKeepAliveInterval(10 * 1000);  // the broker notices a dead UNO after about 15 s
+
+  // last will: if the UNO vanishes, the broker replaces the retained status with "offline"
+  static const char WILL[] = "{\"device\":\"uno1\",\"belt\":\"offline\",\"speed_pct\":0,\"diverter_deg\":0}";
+  char willTopic[64];
+  snprintf(willTopic, sizeof(willTopic), "%sstatus", ROOT);
+  mqtt.beginWill(willTopic, strlen(WILL), true, 1);
+  mqtt.print(WILL);
+  mqtt.endWill();
+
   if (!mqtt.connect(MQTT_HOST, MQTT_PORT)) {
     Serial.print("mqtt not connected, error ");
     Serial.print(mqtt.connectError());
