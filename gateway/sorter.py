@@ -12,7 +12,7 @@ MIN_SAMPLES = 3           # classifications to collect before deciding
 COLOR_TIMEOUT_S = 2.0     # decide with whatever we have after this long (none -> unknown)
 BELT_SPEED_PCT = 10
 TRAVEL_DELAY_MS = 2000     # color sensor -> diverter arm
-ARM_HOLD_MARGIN_MS = 1000  # the arm stays in position this long after the item should have passed
+ARM_HOLD_MARGIN_MS = 2000  # the arm stays in position this long after the item should have passed
 ARM_TIMEOUT_S = 3.0       # wait this long for the arm to confirm it is in position
 TICK_S = 0.05             # how often timeouts are checked
 
