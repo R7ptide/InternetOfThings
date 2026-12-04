@@ -1,8 +1,10 @@
 import json
 import os
 import threading
+import time
 
 ROOT = "factory/sorter1"
+ITEM_WINDOW_S = 4.0  # store classifications only this long after an item is detected
 BUCKET = os.environ.get("INFLUX_BUCKET", "factory")
 
 
@@ -60,7 +62,13 @@ def main():
         print("connected to broker:", reason_code)
         client.subscribe(f"{ROOT}/#", qos=1)
 
+    last_item_at = [float("-inf")]
+
     def on_message(client, userdata, msg):
+        if msg.topic.endswith("/line/item"):
+            last_item_at[0] = time.monotonic()
+        elif msg.topic.endswith("/color/classification") and time.monotonic() - last_item_at[0] > ITEM_WINDOW_S:
+            return
         for p in to_points(msg.topic, msg.payload):
             point = Point(p["measurement"])
             for k, v in p["tags"].items():
