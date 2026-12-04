@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sorter Twin</title>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<style>
+  :root { --bg:#f4f5f7; --fg:#1d2330; --panel:#fff; --line:#d9dce3; --belt:#454b57; --muted:#6b7280; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#12151b; --fg:#e8ebf1; --panel:#1b2029; --line:#2d3340; --belt:#555c6b; --muted:#98a0ae; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.4 system-ui, sans-serif; }
+  header { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; padding:12px 16px; }
+  h1 { font-size:18px; margin:0; }
+  #conn { font-size:13px; padding:3px 10px; border-radius:99px; background:var(--line); }
+  #conn.ok { background:#1f9d55; color:#fff; } #conn.bad { background:#d64545; color:#fff; }
+  main { display:grid; gap:12px; padding:0 16px 16px; grid-template-columns: 1fr; max-width:1100px; margin:0 auto; }
+  @media (min-width:900px) { main { grid-template-columns: 2fr 1fr; } }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px; }
+  svg { width:100%; height:auto; display:block; }
+  .stat { display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--line); }
+  .stat:last-child { border:0; } .stat span:first-child { color:var(--muted); }
+  #log { height:200px; overflow:auto; font:12px ui-monospace, monospace; color:var(--muted); }
+  .belt-stripes { stroke:#8b93a3; stroke-width:3; stroke-dasharray:10 18; animation:move 0.8s linear infinite; animation-play-state:paused; }
+  .running .belt-stripes { animation-play-state:running; }
+  @keyframes move { to { stroke-dashoffset:-28; } }
+  #item { transition:transform 0.4s linear, opacity 0.4s; }
+  #arm { transition:transform 0.25s ease-out; }
+  text { fill:var(--fg); font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Color sorter - digital twin</h1>
+  <span id="conn">connecting...</span>
+</header>
+<main>
+  <section class="card">
+    <svg id="scene" viewBox="0 0 700 300" role="img" aria-label="Conveyor belt with diverter arm and four bins">
+      <g id="belt-group">
+        <rect x="40" y="130" width="560" height="50" rx="6" fill="var(--belt)"/>
+        <line class="belt-stripes" x1="44" y1="155" x2="596" y2="155"/>
+      </g>
+      <rect x="235" y="85" width="50" height="38" rx="4" fill="none" stroke="var(--muted)"/>
+      <text x="260" y="78" text-anchor="middle">sensors</text>
+      <g id="arm" style="transform-origin:480px 155px; transform:rotate(0deg)">
+        <line x1="480" y1="155" x2="545" y2="155" stroke="#e0a100" stroke-width="7" stroke-linecap="round"/>
+        <circle cx="480" cy="155" r="6" fill="#e0a100"/>
+      </g>
+      <g id="bins" font-size="12">
+        <rect x="620" y="128" width="70" height="54" rx="4" fill="#c9c9c9" opacity=".35" stroke="var(--muted)"/>
+        <text x="655" y="150" text-anchor="middle">unknown</text><text id="c-unknown" x="655" y="170" text-anchor="middle">0</text>
+        <rect x="410" y="236" width="70" height="46" rx="4" fill="#3b78e0" opacity=".35" stroke="#3b78e0"/>
+        <text x="445" y="254" text-anchor="middle">blue</text><text id="c-blue" x="445" y="274" text-anchor="middle">0</text>
+        <rect x="495" y="236" width="70" height="46" rx="4" fill="#e04b4b" opacity=".35" stroke="#e04b4b"/>
+        <text x="530" y="254" text-anchor="middle">red</text><text id="c-red" x="530" y="274" text-anchor="middle">0</text>
+        <rect x="580" y="236" width="70" height="46" rx="4" fill="#33a852" opacity=".35" stroke="#33a852"/>
+        <text x="615" y="254" text-anchor="middle">green</text><text id="c-green" x="615" y="274" text-anchor="middle">0</text>
+      </g>
+      <g id="item" style="opacity:0; transform:translate(260px,155px)">
+        <circle id="item-dot" r="13" fill="#999" stroke="var(--fg)" stroke-width="1.5"/>
+        <text id="item-label" y="-20" text-anchor="middle"></text>
+      </g>
+    </svg>
+  </section>
+  <aside class="card">
+    <div class="stat"><span>Belt</span><b id="s-belt">-</b></div>
+    <div class="stat"><span>State</span><b id="s-state">idle</b></div>
+    <div class="stat"><span>Distance</span><b id="s-dist">-</b></div>
+    <div class="stat"><span>Last color</span><b id="s-color">-</b></div>
+    <div class="stat"><span>Total sorted</span><b id="s-total">0</b></div>
+    <div id="log" aria-label="event log"></div>
+  </aside>
+</main>
+<script>
+const ROOT = "factory/sorter1";
+const params = new URLSearchParams(location.search);
+const BROKER = params.get("broker") || `ws://${location.hostname || "localhost"}:9001`;
+const COLORS = { red:"#e04b4b", green:"#33a852", blue:"#3b78e0", unknown:"#999999" };
+const ANGLES = { red:85, green:60, blue:130, unknown:0 };        // same as the UNO firmware; 0 = rest, along the belt
+const BIN_POS = { red:[530,259], green:[615,259], blue:[445,259], unknown:[655,155] };
+const SENSOR_POS = [260,155], ARM_POS = [480,155];
+const $ = id => document.getElementById(id);
+let state = "idle", total = 0, itemId = null, timers = [], travelMs = 1500;
+
+function log(text) {
+  const el = $("log");
+  el.textContent = `${new Date().toLocaleTimeString()}  ${text}\n` + el.textContent;
+}
+function setState(s) { state = s; $("s-state").textContent = s; }
+function moveItem(pos, ms) { const i = $("item"); i.style.transitionDuration = `${ms}ms`; i.style.transform = `translate(${pos[0]}px,${pos[1]}px)`; }
+function later(ms, fn) { timers.push(setTimeout(fn, ms)); }
+function setArm(deg) { $("arm").style.transform = `rotate(${deg}deg)`; }  // 0 = along the belt, turns towards the bins
+
+function handle(topic, data) {
+  if (topic.endsWith("/line/status")) {
+    $("s-belt").textContent = data.belt;
+    $("belt-group").classList.toggle("running", data.belt === "running");
+    if (data.diverter_deg !== undefined) setArm(Number(data.diverter_deg));  // real arm angle from the UNO
+  } else if (topic.endsWith("/line/ultrasonic")) {
+    $("s-dist").textContent = `${Number(data.distance_cm).toFixed(1)} cm`;
+  } else if (topic.endsWith("/line/item") && data.event === "detected") {
+    timers.forEach(clearTimeout); timers = [];
+    itemId = data.item_id;
+    $("item-dot").setAttribute("fill", "#999");
+    $("item-label").textContent = `#${itemId}`;
+    moveItem(SENSOR_POS, 0); $("item").style.opacity = 1;
+    setState("reading"); log(`item ${itemId} detected`);
+  } else if (topic.endsWith("/color/classification")) {
+    $("s-color").textContent = `${data.color} (${Number(data.confidence).toFixed(2)})`;
+    if (state === "reading") $("item-dot").setAttribute("fill", COLORS[data.color] || COLORS.unknown);
+  } else if (topic.endsWith("/line/cmd") && data.action === "divert") {
+    // the arm moves first, the belt restarts only after the arm confirms (line/bin)
+    const bin = data.bin in COLORS ? data.bin : "unknown", hold = Number(data.hold_ms) || 2500;
+    travelMs = Math.max(500, hold - 1000);
+    $("item-dot").setAttribute("fill", COLORS[bin]);
+    setState("diverting"); log(`arm to ${bin}`);
+    later(Number(data.delay_ms) || 0, () => setArm(ANGLES[bin]));
+  } else if (topic.endsWith("/line/bin")) {
+    const bin = data.bin in COLORS ? data.bin : "unknown";
+    $("c-" + bin).textContent = data.count;
+    total += 1; $("s-total").textContent = total;
+    setArm(ANGLES[bin]); setState("releasing");
+    moveItem(ARM_POS, travelMs);
+    later(travelMs, () => moveItem(BIN_POS[bin], 400));
+    later(travelMs + 800, () => { setArm(0); $("item").style.opacity = 0; setState("idle"); });
+    log(`item ${data.item_id} -> ${bin} (count ${data.count})`);
+  }
+}
+
+function connect() {
+  const client = mqtt.connect(BROKER, { reconnectPeriod: 2000 });
+  const conn = $("conn");
+  client.on("connect", () => {
+    conn.textContent = "connected"; conn.className = "ok";
+    client.subscribe(`${ROOT}/#`);
+  });
+  client.on("close", () => { conn.textContent = "disconnected"; conn.className = "bad"; });
+  client.on("message", (topic, payload) => {
+    let data; try { data = JSON.parse(payload.toString()); } catch { return; }
+    if (data && typeof data === "object") handle(topic, data);
+  });
+}
+
+function demo() {
+  $("conn").textContent = "demo mode"; $("conn").className = "ok";
+  const counts = { red:0, green:0, blue:0, unknown:0 };
+  const names = ["red","green","blue"];
+  let id = 0;
+  const emit = (t, d) => handle(`${ROOT}/${t}`, d);
+  emit("line/status", { belt:"running" });
+  setInterval(() => emit("line/ultrasonic", { distance_cm: 14 + Math.random() }), 500);
+  (function cycle() {
+    id += 1; const color = names[Math.floor(Math.random()*3)];
+    emit("line/status", { belt:"stopped" });
+    emit("line/item", { item_id:id, event:"detected" });
+    for (let k = 1; k <= 3; k++) setTimeout(() => emit("color/classification", { color, confidence: 0.9 }), 300*k);
+    setTimeout(() => emit("line/cmd", { action:"divert", bin:color, delay_ms:0, hold_ms:2500 }), 1200);
+    setTimeout(() => { counts[color] += 1; emit("line/bin", { item_id:id, bin:color, count:counts[color] }); emit("line/status", { belt:"running" }); }, 1700);
+    setTimeout(cycle, 5000);
+  })();
+}
+
+if (params.has("demo")) demo(); else connect();
+</script>
+</body>
+</html>
