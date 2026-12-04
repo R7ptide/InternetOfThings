@@ -50,6 +50,8 @@ def main():
         sys.exit("No board found. Plug the Nano in, or pass --port (e.g. /dev/ttyACM0 or COM3).")
 
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+    if os.environ.get("MQTT_PASS"):
+        client.username_pw_set(os.environ.get("MQTT_USER", "nano"), os.environ["MQTT_PASS"])
     client.connect(args.host, args.mqtt_port)
     client.loop_start()
     print(f"bridging {port} -> mqtt {args.host}:{args.mqtt_port} {TOPIC}")

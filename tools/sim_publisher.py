@@ -61,6 +61,8 @@ def wait_for(predicate, timeout):
 
 def main():
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+    if os.environ.get("MQTT_PASS"):
+        client.username_pw_set(os.environ.get("MQTT_USER", "admin"), os.environ["MQTT_PASS"])
     client.on_connect = on_connect
     client.on_message = on_message
     client.connect(BROKER, PORT)

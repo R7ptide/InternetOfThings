@@ -53,6 +53,8 @@ def main():
     write = influx.write_api(write_options=SYNCHRONOUS)
 
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+    if os.environ.get("MQTT_PASS"):
+        client.username_pw_set(os.environ.get("MQTT_USER", "monitor"), os.environ["MQTT_PASS"])
 
     def on_connect(client, userdata, flags, reason_code, properties):
         print("connected to broker:", reason_code)

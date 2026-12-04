@@ -178,6 +178,9 @@ void connectWifi() {
 
 void tryConnectMqtt() {
   mqtt.setId(DEVICE);
+#ifdef MQTT_USER
+  mqtt.setUsernamePassword(MQTT_USER, MQTT_PASS);  // broker with passwords (see security/)
+#endif
   mqtt.setKeepAliveInterval(10 * 1000);  // the broker notices a dead UNO after about 15 s
 
   // last will: if the UNO vanishes, the broker replaces the retained status with "offline"

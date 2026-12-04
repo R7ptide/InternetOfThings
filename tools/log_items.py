@@ -103,6 +103,8 @@ def main():
             current.clear()
 
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+    if os.environ.get("MQTT_PASS"):
+        client.username_pw_set(os.environ.get("MQTT_USER", "monitor"), os.environ["MQTT_PASS"])
     client.on_connect = on_connect
     client.on_message = on_message
     client.connect(args.host, args.mqtt_port)

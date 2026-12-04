@@ -139,6 +139,8 @@ def main():
     port = int(os.environ.get("MQTT_PORT", "1883"))
 
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+    if os.environ.get("MQTT_PASS"):  # broker with passwords: MQTT_PASS=... (user defaults to this role)
+        client.username_pw_set(os.environ.get("MQTT_USER", "gateway"), os.environ["MQTT_PASS"])
 
     def publish(topic, payload):
         client.publish(topic, json.dumps(payload), qos=1)

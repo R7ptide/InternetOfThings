@@ -22,6 +22,8 @@ def main():
 
     cycle = itertools.cycle(COLORS)
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+    if os.environ.get("MQTT_PASS"):
+        client.username_pw_set(os.environ.get("MQTT_USER", "nano"), os.environ["MQTT_PASS"])
 
     def on_connect(client, userdata, flags, reason_code, properties):
         print("connected to broker:", reason_code)

@@ -129,7 +129,10 @@ function handle(topic, data) {
 }
 
 function connect() {
-  const client = mqtt.connect(BROKER, { reconnectPeriod: 2000 });
+  // broker with passwords: open the page with ?user=monitor&pass=... (the monitor user is read-only)
+  const opts = { reconnectPeriod: 2000 };
+  if (params.get("pass")) { opts.username = params.get("user") || "monitor"; opts.password = params.get("pass"); }
+  const client = mqtt.connect(BROKER, opts);
   const conn = $("conn");
   client.on("connect", () => {
     conn.textContent = "connected"; conn.className = "ok";
