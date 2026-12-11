@@ -6,7 +6,6 @@ bin), with a live 2D digital twin and a Grafana dashboard.
 - Architecture and data flow: [docs/architecture.md](docs/architecture.md)
 - MQTT topics and JSON messages: [docs/mqtt-spec.md](docs/mqtt-spec.md)
 - Raspberry Pi setup: [docs/pi-setup.md](docs/pi-setup.md)
-- Plan and day-by-day to-do: [docs/plan.md](docs/plan.md), [docs/todo.md](docs/todo.md)
 
 ## How it works
 
